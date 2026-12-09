@@ -11,14 +11,14 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
     html, body { width: 100%; height: 100%; height: 100dvh; background: #111b21; overflow: hidden; overscroll-behavior: none; }
-    #app-shell { width: 100%; max-width: 480px; height: 100%; height: 100dvh; margin: 0 auto; background: #efeae2; position: relative; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 0 30px rgba(0,0,0,.5); }
-    #install-gate { display: none; position: fixed; inset: 0; background: rgba(11,20,26,.96); color: #fff; z-index: 9999; flex-direction: column; justify-content: center; align-items: center; padding: 28px; text-align: center; }
+    #app-shell { width: 100%; max-width: 480px; height: var(--app-height, 100dvh); margin: 0 auto; background: #efeae2; position: relative; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 0 30px rgba(0,0,0,.5); }
+    #install-gate { display: none; position: fixed; inset: 0; background: rgba(11,20,26,.96); color: #fff; z-index: 9999; flex-direction: column; justify-content: center; align-items: center; padding: 28px; text-align: center; overflow-y: auto; }
     #install-gate h2 { font-size: 24px; color: #25D366; margin-bottom: 12px; }
     #install-gate p { font-size: 15px; color: #d1d7db; line-height: 1.5; margin-bottom: 20px; max-width: 340px; }
     .install-steps { background: #202c33; border-radius: 14px; padding: 16px; text-align: left; font-size: 14px; color: #e9edef; width: 100%; max-width: 340px; margin-bottom: 18px; line-height: 1.6; }
     .btn-install { width: 100%; max-width: 340px; padding: 14px; background: #25D366; color: #111b21; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; margin-bottom: 10px; cursor: pointer; }
     .btn-skip { background: transparent; border: 1px solid #8696a0; color: #d1d7db; padding: 10px 18px; border-radius: 10px; font-size: 13px; cursor: pointer; }
-    #permission-status { min-height: 18px; margin: 0 0 12px; color: #d1d7db; font-size: 13px; }
+    #install-status { min-height: 18px; margin: 0 0 12px; color: #d1d7db; font-size: 13px; }
     #lock-screen { position: absolute; inset: 0; background: linear-gradient(160deg,#075E54 0%,#0b141a 100%); color: white; z-index: 500; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: calc(48px + env(safe-area-inset-top)) 24px calc(44px + env(safe-area-inset-bottom)) 24px; transition: opacity .35s ease, transform .35s ease; }
     #lock-screen.unlocked { opacity: 0; transform: translateY(-20px); pointer-events: none; }
     .lock-top { text-align: center; margin-top: 24px; }
@@ -28,49 +28,55 @@
     .swipe-label { font-size: 17px; font-weight: 500; letter-spacing: .5px; color: rgba(255,255,255,.9); pointer-events: none; animation: shimmer 2.2s infinite; }
     @keyframes shimmer { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
     #swipe-thumb { position: absolute; left: 5px; top: 5px; width: 52px; height: 52px; border-radius: 50%; background: #fff; color: #075E54; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; box-shadow: 0 3px 10px rgba(0,0,0,.35); touch-action: none; cursor: grab; }
-    #login-screen { display: flex; flex-direction: column; justify-content: center; padding: 28px; height: 100%; background: #fff; }
+    #login-screen { display: flex; flex-direction: column; justify-content: center; padding: 28px; height: 100%; overflow-y: auto; background: #fff; }
     #login-screen h2 { color: #075E54; margin-bottom: 6px; font-size: 28px; }
     #login-screen p { color: #667781; margin-bottom: 24px; font-size: 14px; }
     .input-box { width: 100%; padding: 15px; margin-bottom: 14px; border: 1px solid #d1d7db; border-radius: 12px; font-size: 16px; user-select: text; }
     .btn-primary { width: 100%; padding: 15px; background: #075E54; color: white; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    .btn-google { width: 100%; padding: 14px; margin-top: 12px; background: #fff; color: #202124; border: 1px solid #dadce0; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }
     #error-msg { color: #d93025; font-size: 14px; margin-top: 14px; text-align: center; }
-    #chat-screen { display: none; flex-direction: column; height: 100%; }
-    header { background: #075E54; color: white; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.2); z-index: 10; }
+    #chat-screen { display: none; flex-direction: column; height: 100%; min-height: 0; }
+    header { position: sticky; top: 0; flex: 0 0 auto; background: #075E54; color: white; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.2); z-index: 10; }
     header h3 { font-size: 17px; font-weight: 600; }
     header span { font-size: 12px; opacity: .85; display: block; }
     .header-actions { display: flex; gap: 8px; }
     .header-btn { background: rgba(255,255,255,.18); border: 0; color: white; padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; }
-    #status-bar { background: #fff3cd; color: #664d03; font-size: 12px; padding: 6px 12px; text-align: center; display: none; }
-    #messages { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+    #status-bar { flex: 0 0 auto; background: #fff3cd; color: #664d03; font-size: 12px; padding: 6px 12px; text-align: center; display: none; }
+    #messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
     .msg { max-width: 80%; padding: 9px 13px; border-radius: 14px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; user-select: text; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
     .msg.mine { align-self: flex-end; background: #d9fdd3; border-bottom-right-radius: 4px; }
     .msg.theirs { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; }
     .msg-sender { font-size: 11px; font-weight: 700; color: #075E54; margin-bottom: 2px; }
     .msg-time { font-size: 10px; color: #667781; text-align: right; margin-top: 3px; }
-    #chat-form { display: flex; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: #f0f2f5; align-items: center; }
-    #msg-input { flex: 1; padding: 12px 16px; border: 0; border-radius: 24px; font-size: 16px; outline: none; background: #fff; user-select: text; }
+    #chat-form { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: #f0f2f5; align-items: center; }
+    #msg-input { flex: 1; min-width: 0; padding: 12px 16px; border: 0; border-radius: 24px; font-size: 16px; outline: none; background: #fff; user-select: text; }
     #send-btn { background: #075E54; color: white; border: 0; width: 46px; height: 46px; border-radius: 50%; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   </style>
 </head>
 <body>
   <div id="install-gate">
     <h2>வணக்கம் 😉</h2>
-    <p>Install the app for a fullscreen experience. Notifications and fullscreen need your permission; your browser will ask separately for each.</p>
-    <div class="install-steps" id="install-instructions"><strong>Android (Chrome):</strong> Tap <b>Install app</b> when offered. If it is unavailable, use the browser menu &rarr; <b>Install app</b> or <b>Add to Home screen</b>.<br><br><strong>iPhone (Safari):</strong> Tap <b>Share</b> &rarr; <b>Add to Home Screen</b>.</div>
+    <p>Install the app for a fullscreen experience. Chrome will show its native install prompt when this site is eligible.</p>
+    <div class="install-steps" id="install-instructions"><strong>Android (Chrome):</strong> Tap <b>Install app</b> when offered. If the button is not available, use the browser menu &rarr; <b>Install app</b> or <b>Add to Home screen</b>.<br><br><strong>iPhone (Safari):</strong> Tap <b>Share</b> &rarr; <b>Add to Home Screen</b>.</div>
     <button id="native-install-btn" class="btn-install" style="display:none">Install app</button>
-    <button id="fullscreen-btn" class="btn-install">Enable fullscreen</button>
-    <button id="notification-btn" class="btn-install">Allow notifications</button>
-    <div id="permission-status" role="status" aria-live="polite"></div>
+    <div id="install-status" role="status" aria-live="polite"></div>
     <button id="skip-install-btn" class="btn-skip">Continue in browser</button>
   </div>
   <div id="app-shell">
     <div id="lock-screen"><div class="lock-top"><div class="lock-time" id="clock-time">12:00</div><div class="lock-date" id="clock-date">Welcome</div></div><div class="swipe-track" id="swipe-track"><span class="swipe-label" id="swipe-label">Welcome &rsaquo;&rsaquo;</span><div id="swipe-thumb">&#10140;</div></div></div>
-    <div id="login-screen"><h2>வணக்கம் 😉</h2><p>Sign in with your preset email and password.</p><input type="email" id="email" class="input-box" placeholder="Email" autocomplete="email" /><input type="password" id="password" class="input-box" placeholder="Password" autocomplete="current-password" /><button id="login-btn" class="btn-primary">Sign In</button><div id="error-msg"></div></div>
-    <div id="chat-screen"><header><div><h3>வணக்கம் 😉</h3><span id="user-display"></span></div><div class="header-actions"><button id="fs-toggle-btn" class="header-btn">Fullscreen</button><button id="logout-btn" class="header-btn">Logout</button></div></header><div id="status-bar"></div><div id="messages"></div><form id="chat-form"><input type="text" id="msg-input" placeholder="Message..." autocomplete="off" /><button type="submit" id="send-btn">&#10148;</button></form></div>
+    <div id="login-screen">
+      <h2>வணக்கம் 😉</h2><p>Sign in to continue.</p>
+      <input type="email" id="email" class="input-box" placeholder="Email" autocomplete="email" />
+      <input type="password" id="password" class="input-box" placeholder="Password" autocomplete="current-password" />
+      <button id="login-btn" class="btn-primary">Sign In</button>
+      <button id="google-login-btn" class="btn-google">Continue with Google</button>
+      <div id="error-msg" role="status" aria-live="polite"></div>
+    </div>
+    <div id="chat-screen"><header><div><h3>வணக்கம் 😉</h3><span id="user-display"></span></div><div class="header-actions"><button id="logout-btn" class="header-btn">Logout</button></div></header><div id="status-bar"></div><div id="messages"></div><form id="chat-form"><input type="text" id="msg-input" placeholder="Message..." autocomplete="off" /><button type="submit" id="send-btn">&#10148;</button></form></div>
   </div>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, collection, addDoc, query, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -85,68 +91,53 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
-
-    const iconSvg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23075E54'/><text x='50' y='68' text-anchor='middle' font-size='56'>வ</text></svg>";
-    const manifest = { name: "வணக்கம் 😉", short_name: "வணக்கம்", start_url: window.location.href, display: "standalone", background_color: "#075E54", theme_color: "#075E54", icons: [{ src: `data:image/svg+xml,${encodeURIComponent(iconSvg)}`, sizes: "512x512", type: "image/svg+xml" }] };
+    const googleProvider = new GoogleAuthProvider();
+    const iconSvg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='#075E54'/><text x='50' y='68' text-anchor='middle' font-size='56'>வ</text></svg>";
+    const manifest = { name: "வணக்கம் 😉", short_name: "வணக்கம்", start_url: window.location.href, display: "fullscreen", display_override: ["fullscreen", "standalone"], background_color: "#075E54", theme_color: "#075E54", icons: [{ src: `data:image/svg+xml,${encodeURIComponent(iconSvg)}`, sizes: "512x512", type: "image/svg+xml" }] };
     const manifestLink = document.createElement("link");
     manifestLink.rel = "manifest";
     manifestLink.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" }));
     document.head.appendChild(manifestLink);
 
+    // Keep the app shell and its header in view while the Android keyboard resizes the visual viewport.
+    const updateAppHeight = () => document.documentElement.style.setProperty("--app-height", `${window.visualViewport?.height || window.innerHeight}px`);
+    updateAppHeight();
+    window.visualViewport?.addEventListener("resize", updateAppHeight);
+    window.addEventListener("resize", updateAppHeight);
+
     const installGate = document.getElementById("install-gate");
     const nativeInstallBtn = document.getElementById("native-install-btn");
-    const permissionStatus = document.getElementById("permission-status");
+    const installStatus = document.getElementById("install-status");
     let deferredPrompt = null;
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isMobile && !isStandalone) installGate.style.display = "flex";
-
-    window.addEventListener("beforeinstallprompt", (event) => {
+    window.addEventListener("beforeinstallprompt", event => {
       event.preventDefault();
       deferredPrompt = event;
       nativeInstallBtn.style.display = "block";
     });
     nativeInstallBtn.addEventListener("click", async () => {
       if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      await deferredPrompt.userChoice;
+      deferredPrompt.prompt(); // Chrome's native install prompt must follow this user gesture.
+      const choice = await deferredPrompt.userChoice;
+      installStatus.textContent = choice.outcome === "accepted" ? "Installing…" : "Install was dismissed.";
       deferredPrompt = null;
       nativeInstallBtn.style.display = "none";
     });
     window.addEventListener("appinstalled", () => {
       deferredPrompt = null;
       nativeInstallBtn.style.display = "none";
-      permissionStatus.textContent = "App installed.";
+      installStatus.textContent = "App installed.";
     });
-
-    async function requestFullscreen() {
-      try {
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-        installGate.style.display = "none";
-      } catch {
-        permissionStatus.textContent = "Fullscreen is unavailable in this browser. Try installing the app or use the browser menu.";
-      }
-    }
-    document.getElementById("fullscreen-btn").addEventListener("click", requestFullscreen);
-    document.getElementById("fs-toggle-btn").addEventListener("click", requestFullscreen);
     document.getElementById("skip-install-btn").addEventListener("click", () => { installGate.style.display = "none"; });
 
-    document.getElementById("notification-btn").addEventListener("click", async () => {
-      if (!("Notification" in window)) {
-        permissionStatus.textContent = "Notifications are not supported by this browser.";
-        return;
-      }
-      if (!window.isSecureContext) {
-        permissionStatus.textContent = "Notifications require a secure HTTPS connection.";
-        return;
-      }
-      try {
-        const permission = await Notification.requestPermission();
-        permissionStatus.textContent = permission === "granted" ? "Notifications enabled." : permission === "denied" ? "Notifications are blocked. Change this in your browser or device settings." : "Notification permission was not granted.";
-      } catch {
-        permissionStatus.textContent = "Could not request notification permission in this browser.";
-      }
-    });
+    // Request Chrome's native notification permission from the sign-in gesture, not a separate settings button.
+    async function requestNotificationPermission() {
+      if (!("Notification" in window) || Notification.permission !== "default") return;
+      if (!window.isSecureContext) return;
+      try { await Notification.requestPermission(); } catch { /* Browser may suppress or disallow the prompt. */ }
+    }
 
     function updateClock() {
       const now = new Date();
@@ -163,6 +154,7 @@
     let startX = 0;
     function unlockScreen() {
       lockScreen.classList.add("unlocked");
+      // A regular browser requires a user gesture for fullscreen. Installed PWAs use manifest display=fullscreen.
       if (isMobile && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
     }
     function onStart(clientX) { isDragging = true; startX = clientX; thumb.style.transition = "none"; }
@@ -195,13 +187,24 @@
     const messagesDiv = document.getElementById("messages");
     let unsubscribeMessages = null;
     function showStatus(message) { statusBar.textContent = message; statusBar.style.display = message ? "block" : "none"; }
+
     document.getElementById("login-btn").addEventListener("click", async () => {
+      requestNotificationPermission();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
       errorMsg.textContent = "";
       try { await signInWithEmailAndPassword(auth, email, password); }
       catch (error) { errorMsg.textContent = "Login failed: " + error.message; }
     });
+    document.getElementById("google-login-btn").addEventListener("click", async () => {
+      requestNotificationPermission();
+      errorMsg.textContent = "";
+      try { await signInWithRedirect(auth, googleProvider); }
+      catch (error) { errorMsg.textContent = "Google sign-in failed: " + error.message; }
+    });
+    try { await getRedirectResult(auth); }
+    catch (error) { errorMsg.textContent = "Google sign-in failed: " + error.message; }
+
     document.getElementById("logout-btn").addEventListener("click", () => {
       if (unsubscribeMessages) unsubscribeMessages();
       signOut(auth);
@@ -246,6 +249,7 @@
           messagesDiv.appendChild(bubble);
         });
         messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        // This only works while the page's Firestore listener remains alive; background delivery needs Web Push/FCM setup.
         if (!initialLoad && "Notification" in window && Notification.permission === "granted") {
           snapshot.docChanges().forEach(change => {
             const message = change.doc.data();
