@@ -42,7 +42,15 @@
     .header-actions { display: flex; gap: 8px; }
     .header-btn { background: rgba(255,255,255,.18); border: 0; color: white; padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; }
     #status-bar { flex: 0 0 auto; background: #fff3cd; color: #664d03; font-size: 12px; padding: 6px 12px; text-align: center; display: none; }
+    #people-panel { flex: 0 0 auto; padding: 10px 12px; background: #f7f8f8; border-bottom: 1px solid #d1d7db; }
+    #user-search { width: 100%; padding: 11px 14px; border: 1px solid #d1d7db; border-radius: 22px; font-size: 15px; outline: none; user-select: text; }
+    #user-results { max-height: 120px; overflow-y: auto; }
+    .user-result { width: 100%; padding: 9px 10px; border: 0; border-bottom: 1px solid #e9edef; background: transparent; text-align: left; color: #111b21; font-size: 14px; }
+    .user-result span { display: block; color: #667781; font-size: 12px; margin-top: 2px; }
+    #directory-hint { color: #667781; font-size: 12px; padding: 8px 4px 2px; }
+    #selected-contact { flex: 0 0 auto; padding: 8px 14px; background: #fff; color: #075E54; font-size: 13px; font-weight: 600; }
     #messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+    .chat-hint { align-self: center; color: #667781; background: rgba(255,255,255,.8); border-radius: 8px; padding: 8px 12px; font-size: 13px; text-align: center; }
     .msg { max-width: 80%; padding: 9px 13px; border-radius: 14px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; user-select: text; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
     .msg.mine { align-self: flex-end; background: #d9fdd3; border-bottom-right-radius: 4px; }
     .msg.theirs { align-self: flex-start; background: #fff; border-bottom-left-radius: 4px; }
@@ -51,6 +59,7 @@
     #chat-form { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: #f0f2f5; align-items: center; }
     #msg-input { flex: 1; min-width: 0; padding: 12px 16px; border: 0; border-radius: 24px; font-size: 16px; outline: none; background: #fff; user-select: text; }
     #send-btn { background: #075E54; color: white; border: 0; width: 46px; height: 46px; border-radius: 50%; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    #send-btn:disabled { opacity: .45; }
   </style>
 </head>
 <body>
@@ -72,12 +81,12 @@
       <button id="google-login-btn" class="btn-google">Continue with Google</button>
       <div id="error-msg" role="status" aria-live="polite"></div>
     </div>
-    <div id="chat-screen"><header><div><h3>வணக்கம் 😉</h3><span id="user-display"></span></div><div class="header-actions"><button id="logout-btn" class="header-btn">Logout</button></div></header><div id="status-bar"></div><div id="messages"></div><form id="chat-form"><input type="text" id="msg-input" placeholder="Message..." autocomplete="off" /><button type="submit" id="send-btn">&#10148;</button></form></div>
+    <div id="chat-screen"><header><div><h3>வணக்கம் 😉</h3><span id="user-display"></span></div><div class="header-actions"><button id="logout-btn" class="header-btn">Logout</button></div></header><div id="status-bar"></div><section id="people-panel"><input type="search" id="user-search" placeholder="Search people by name or email" autocomplete="off" aria-label="Search people" /><div id="user-results" role="listbox" aria-label="People"></div><div id="directory-hint">Search for a person to start a private chat.</div></section><div id="selected-contact">Choose someone to start chatting.</div><div id="messages"><div class="chat-hint">Search for a user above to start a conversation.</div></div><form id="chat-form"><input type="text" id="msg-input" placeholder="Choose a user to message..." autocomplete="off" disabled /><button type="submit" id="send-btn" disabled>&#10148;</button></form></div>
   </div>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, collection, addDoc, query, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, doc, setDoc, query, where, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAPGu3340OizGr1X3q9hO85K6Hb3ZhQcSo",
@@ -186,7 +195,51 @@
     const statusBar = document.getElementById("status-bar");
     const messagesDiv = document.getElementById("messages");
     let unsubscribeMessages = null;
+    let unsubscribeUsers = null;
+    let directoryUsers = [];
+    let selectedContact = null;
     function showStatus(message) { statusBar.textContent = message; statusBar.style.display = message ? "block" : "none"; }
+    function renderUserResults(currentUser) {
+      const search = document.getElementById("user-search").value.trim().toLowerCase();
+      const results = document.getElementById("user-results");
+      const hint = document.getElementById("directory-hint");
+      results.replaceChildren();
+      if (!search) {
+        hint.textContent = "Search for a person to start a private chat.";
+        return;
+      }
+      const matches = directoryUsers.filter(person => person.uid !== currentUser.uid &&
+        `${person.displayName} ${person.email}`.toLowerCase().includes(search)).slice(0, 20);
+      if (!matches.length) {
+        hint.textContent = "No users found. They will appear after signing in.";
+        return;
+      }
+      hint.textContent = `${matches.length} user${matches.length === 1 ? "" : "s"} found${matches.length === 20 ? " (showing first 20)" : ""}.`;
+      matches.forEach(person => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "user-result";
+        button.setAttribute("role", "option");
+        button.textContent = person.displayName || person.email || "User";
+        const email = document.createElement("span");
+        email.textContent = person.email || "";
+        button.appendChild(email);
+        button.addEventListener("click", () => selectContact(person, currentUser));
+        results.appendChild(button);
+      });
+    }
+
+    function selectContact(contact, currentUser) {
+      selectedContact = contact;
+      document.getElementById("selected-contact").textContent = `Chatting with ${contact.displayName || contact.email || "User"}`;
+      document.getElementById("msg-input").disabled = false;
+      document.getElementById("msg-input").placeholder = "Message...";
+      document.getElementById("send-btn").disabled = false;
+      document.getElementById("user-results").replaceChildren();
+      document.getElementById("directory-hint").textContent = "Search above to switch conversations.";
+      document.getElementById("user-search").value = "";
+      listenForMessages(currentUser);
+    }
 
     document.getElementById("login-btn").addEventListener("click", async () => {
       requestNotificationPermission();
@@ -207,17 +260,55 @@
 
     document.getElementById("logout-btn").addEventListener("click", () => {
       if (unsubscribeMessages) unsubscribeMessages();
+      if (unsubscribeUsers) unsubscribeUsers();
       signOut(auth);
+    });
+    document.getElementById("user-search").addEventListener("input", () => {
+      if (auth.currentUser) renderUserResults(auth.currentUser);
     });
     onAuthStateChanged(auth, user => {
       if (user) {
         loginScreen.style.display = "none";
         chatScreen.style.display = "flex";
         document.getElementById("user-display").textContent = user.email || "";
-        listenForMessages(user);
+        selectedContact = null;
+        directoryUsers = [];
+        document.getElementById("user-search").value = "";
+        document.getElementById("user-results").replaceChildren();
+        document.getElementById("directory-hint").textContent = "Search for a person to start a private chat.";
+        document.getElementById("selected-contact").textContent = "Choose someone to start chatting.";
+        document.getElementById("msg-input").disabled = true;
+        document.getElementById("msg-input").placeholder = "Choose a user to message...";
+        document.getElementById("send-btn").disabled = true;
+        messagesDiv.innerHTML = '<div class="chat-hint">Search for a user above to start a conversation.</div>';
+        if (unsubscribeMessages) unsubscribeMessages();
+        if (unsubscribeUsers) unsubscribeUsers();
+        unsubscribeMessages = null;
+        unsubscribeUsers = null;
+        setDoc(doc(db, "users", user.uid), {
+          uid: user.uid,
+          email: user.email || "",
+          displayName: user.displayName || (user.email ? user.email.split("@")[0] : "User"),
+          updatedAt: serverTimestamp()
+        }, { merge: true }).catch(error => showStatus("Could not update your user profile: " + error.message));
+        unsubscribeUsers = onSnapshot(collection(db, "users"), snapshot => {
+          directoryUsers = snapshot.docs.map(profile => {
+            const data = profile.data();
+            return {
+              uid: profile.id,
+              displayName: typeof data.displayName === "string" ? data.displayName : "",
+              email: typeof data.email === "string" ? data.email : ""
+            };
+          });
+          renderUserResults(user);
+        }, error => showStatus("Could not load users: " + error.message + " (Check Firestore Rules!)"));
       } else {
         if (unsubscribeMessages) unsubscribeMessages();
+        if (unsubscribeUsers) unsubscribeUsers();
         unsubscribeMessages = null;
+        unsubscribeUsers = null;
+        selectedContact = null;
+        directoryUsers = [];
         loginScreen.style.display = "flex";
         chatScreen.style.display = "none";
       }
@@ -227,17 +318,26 @@
     }
     function listenForMessages(currentUser) {
       if (unsubscribeMessages) unsubscribeMessages();
-      const q = query(collection(db, "messages"), limit(200));
+      if (!selectedContact) return;
+      const contact = selectedContact;
+      const q = query(collection(db, "messages"), where("participants", "array-contains", currentUser.uid));
       let initialLoad = true;
       unsubscribeMessages = onSnapshot(q, snapshot => {
         showStatus("");
-        const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const docs = snapshot.docs.map(message => ({ id: message.id, ...message.data() }))
+          .filter(data => data.participants.includes(contact.uid));
         docs.sort((a, b) => {
           const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.clientTime || 0);
           const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.clientTime || 0);
           return timeA - timeB;
         });
         messagesDiv.replaceChildren();
+        if (!docs.length) {
+          const hint = document.createElement("div");
+          hint.className = "chat-hint";
+          hint.textContent = "No messages yet. Say hello!";
+          messagesDiv.appendChild(hint);
+        }
         docs.forEach(data => {
           const mine = data.uid === currentUser.uid;
           const bubble = document.createElement("div");
@@ -265,10 +365,19 @@
       event.preventDefault();
       const input = document.getElementById("msg-input");
       const text = input.value.trim();
-      if (!text || !auth.currentUser) return;
+      if (!text || !auth.currentUser || !selectedContact) return;
       input.value = "";
       try {
-        await addDoc(collection(db, "messages"), { text, uid: auth.currentUser.uid, email: auth.currentUser.email, clientTime: Date.now(), createdAt: serverTimestamp() });
+        await addDoc(collection(db, "messages"), {
+          text,
+          uid: auth.currentUser.uid,
+          email: auth.currentUser.email,
+          recipientUid: selectedContact.uid,
+          recipientEmail: selectedContact.email || "",
+          participants: [auth.currentUser.uid, selectedContact.uid],
+          clientTime: Date.now(),
+          createdAt: serverTimestamp()
+        });
       } catch (error) { showStatus("Send failed: " + error.message); }
     });
   </script>
